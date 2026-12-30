@@ -143,6 +143,20 @@ does much — the structural win above is already the dominant effect:
   structurally-correct, low-risk path (and a base to develop further), not a
   measured CPU win at these rates.
 
+- **RX hold time** (`rx.agg_timeout` / `DEVOURER_RX_AGG_TIMEOUT`, Jaguar3 over
+  USB, default 0x20) is a latency lever with a host-side condition. The chip
+  hands received frames to the host as one bulk-IN transfer about 1 ms after
+  the first held frame; at 1 it hands over almost every frame on its own.
+  Measured on one RK3566 host with two 8812EU on one USB 2.0 hub, about 1200
+  frames/s per card: with the CPU at full clock, out of deep idle, and the
+  reader at real-time priority, the median wait in the chip went from 0.66 to
+  0.12 ms and the 99th percentile from 1.27 to 0.50 ms, for 5 times more
+  transfers. With that host's default governor and reader priority the
+  99th percentile did not move (1.92 to 1.72 ms) and the share of frames the
+  two cards handed over more than 1 ms apart rose from 0.5 % to 2.7 %. One
+  host, one traffic shape; the field's comment in `src/DeviceConfig.h` has
+  the value range.
+
 - **RX URB size** (`rx.urb_bytes` / `DEVOURER_RX_URB_BYTES`, default 16 KB on
   the 11ac generations) is a compatibility constraint, not a throughput lever.
   Some MediaTek Android xhci/usbfs stacks never complete a bulk-IN read larger

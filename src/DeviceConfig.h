@@ -176,6 +176,20 @@ struct DeviceConfig {
      * fills past 16 KB anyway. Kestrel ignores this knob: the 8852C RXAGG
      * LEN_TH is ~20 KB and its ring must hold a full aggregate (32 KB). */
     std::optional<int> urb_bytes;
+    /* env: DEVOURER_RX_AGG_TIMEOUT — Jaguar3 over USB: how long the chip holds
+     * received frames before it hands them to the host as one bulk-IN
+     * transfer, counted from the first held frame, in units of about 32 us
+     * (1..255; default 0x20, about 1 ms). The chip also hands over at the
+     * size cap, which this does not change. A lower value shortens the wait
+     * and multiplies the transfers. Measured on one host (RK3566, two 8812EU
+     * on one USB 2.0 hub, about 1200 frames/s per card): at 1, a frame waits
+     * 0.12 ms in the chip instead of 0.66 ms (median) with the CPU kept at
+     * full clock, out of deep idle, and the reader at real-time priority; on
+     * the same host with its default governor the 99th percentile did not
+     * improve (1.7 against 1.9 ms) and the two cards' hand-over of one frame
+     * drifted further apart. 0 is not accepted (untested: whether the chip
+     * then holds frames until the size cap). */
+    std::optional<int> agg_timeout;
     /* env: DEVOURER_RX_MODE — USB RX-ring servicing strategy (RxMode above).
      * Default async = the current inline-consume-then-resubmit ring. The other
      * modes are A/B / fix vehicles for the burst-starvation study. */

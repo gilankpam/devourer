@@ -36,7 +36,7 @@ public:
    * Required for the chip to push RX frames to the bulk-IN endpoint. USB
    * only — on PCIe the RX path is the buffer-descriptor ring and there is no
    * RX-DMA aggregation to configure (the caller gates on is_usb()). */
-  void init_usb_cfg();
+  void init_usb_cfg(uint8_t rx_agg_timeout = 0x20);
 
   /* PCIe link tuning for the RTL8822CE (rtw88 rtw_pci_link_cfg, run at
    * probe before the first power-on). The 8822C has no MDIO gen1/gen2 PHY

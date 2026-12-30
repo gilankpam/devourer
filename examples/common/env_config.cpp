@@ -126,6 +126,8 @@ devourer::DeviceConfig devourer_config_from_env() {
     cfg.rx.urbs = static_cast<int>(v);
   if (env_long("DEVOURER_RX_URB_BYTES", &v))
     cfg.rx.urb_bytes = static_cast<int>(v);
+  if (env_long("DEVOURER_RX_AGG_TIMEOUT", &v))
+    cfg.rx.agg_timeout = static_cast<int>(v);
   if (const char *e = env_str("DEVOURER_RX_MODE"))
     cfg.rx.rx_mode = parse_rx_mode(e);
   if (env_long("DEVOURER_RX_POOL_SPARE", &v))
