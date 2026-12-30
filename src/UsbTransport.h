@@ -39,7 +39,8 @@ public:
                int pool_spare = 0, int ring_ms = 0,
                PoolExhaust pool_exhaust = PoolExhaust::Backpressure,
                bool ctrl_batch_enabled = true,
-               bool tx_no_cancel_multipkt = false);
+               bool tx_no_cancel_multipkt = false,
+               unsigned tx_data_inflight = 1);
   ~UsbTransport() override;
 
   bool is_usb() const override { return true; }
@@ -229,6 +230,8 @@ private:
   std::mutex _batch_mu;
   bool _cfg_ctrl_batch = true;       /* DeviceConfig::Usb::ctrl_batch */
   bool _tx_no_cancel_multipkt = false; /* DeviceConfig::Tx; tx_sync_data only */
+  unsigned _tx_data_inflight = 1;      /* DeviceConfig::Tx::data_inflight */
+  int tx_data_queued(uint8_t ep, const uint8_t *packet, size_t length);
   /* Smallest bulk-OUT wMaxPacketSize, from discover_endpoints: what
    * tx_sync_data's never-cancel rule measures a transfer against
    * (src/BulkOutTimeout.h). 0 = unknown. */

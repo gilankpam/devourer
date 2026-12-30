@@ -773,7 +773,11 @@ bring-up safety. The one opt-in exception is
 `DeviceConfig::Tx::no_cancel_multipkt`: Jaguar2/3 and Kestrel DATA sends
 longer than one USB packet then wait without a timeout (a cancelled
 multi-packet transfer can wedge the TXDMA); firmware download and every
-default stay bounded — the trade-off is at the declaration.
+default stay bounded — the trade-off is at the declaration. A second opt-in
+sits beside it, `DeviceConfig::Tx::data_inflight`: above 1 those same data
+sends return once submitted and block only while that many are pending. It
+buys host time per frame on a slow USB host and moves the backlog into the
+chip's TX queue — both halves measured at the declaration.
 
 **Nothing reads a register per frame on the send path.** Measured on one
 RTL8733B unit during bring-up: a single thermal read (3 RF writes + a 15 µs

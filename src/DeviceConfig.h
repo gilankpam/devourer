@@ -260,6 +260,26 @@ struct DeviceConfig {
      * path, so both ignore it. Default off: every send uses its finite
      * timeout. See src/BulkOutTimeout.h. */
     bool no_cancel_multipkt = false;
+    /* USB: how many DATA transfers (ITransport::tx_sync_data) may be in
+     * flight at once. 1 = each send waits for its own transfer. Above 1 a
+     * send returns once its transfer is submitted and blocks only while this
+     * many are pending, so the host controller hands the chip the next
+     * transfer without waiting for the sender thread to be scheduled. Order
+     * is kept: one caller thread, one endpoint queue. A failed transfer is
+     * then counted in TxStats, not returned by the send that submitted it,
+     * and the transfers never time out (as no_cancel_multipkt: a cancelled
+     * queued transfer can wedge the TXDMA).
+     * Measured on one 8812EU behind a 2-core ARM USB2 host, 3 frames per
+     * transfer, MCS5/40: 1 = 120 us of host time per frame against 124 us of
+     * air, so a late sender leaves the air idle (6.9-7.2k frames/s offered a
+     * flood); 2 = 52-55 us and 7.97k frames/s at any thread priority. The
+     * cost is where the backlog sits: the chip TX queue then holds most of a
+     * burst (57-60 % full where it held 22-31 %), so a frame submitted later
+     * on the same queue waits behind it, and a caller that reads queue fill
+     * as a fault sign must expect the higher level. Jaguar2, Jaguar3 and
+     * Kestrel data sends only. Default 1.
+     * env: DEVOURER_TX_DATA_INFLIGHT=<n>. */
+    unsigned data_inflight = 1;
     /* env: DEVOURER_TX_LEGACY_8812_DESC — 8814A: keep the legacy 8812-style
      * TX-descriptor bits instead of the 8814-native layout. */
     bool legacy_8812_desc = false;
