@@ -1674,6 +1674,12 @@ int UsbTransport::tx_data_queued(uint8_t ep, const uint8_t *packet,
   _tx_inflight.fetch_sub(1, std::memory_order_relaxed);
   _tx_failed.fetch_add(1, std::memory_order_relaxed);
   _tx_last_rc.store(rc, std::memory_order_relaxed);
+  _tx_last_timeout.store(rc == LIBUSB_ERROR_TIMEOUT, std::memory_order_relaxed);
+  _logger->error("Failed to queue data transfer on EP {}, error code: {}",
+                 (int)ep, rc);
+  devourer::Ev(_logger->events(), "tx.fail")
+      .f("rc", rc)
+      .f("timeout", rc == LIBUSB_ERROR_TIMEOUT);
   std::free(payload);
   libusb_free_transfer(t);
   return rc;
@@ -1681,7 +1687,10 @@ int UsbTransport::tx_data_queued(uint8_t ep, const uint8_t *packet,
 
 int UsbTransport::tx_sync_data(uint8_t ep, uint8_t *packet, size_t length,
                                int timeout_ms) {
-  if (_tx_data_inflight > 1)
+  /* Not in zero-length-packet mode (Kestrel): the blocking send ends an
+   * exact-multiple transfer with its own packet under a per-endpoint lock,
+   * and the queued path does neither. */
+  if (_tx_data_inflight > 1 && !_tx_sync_zlp.load(std::memory_order_relaxed))
     return tx_data_queued(ep, packet, length);
   if (_tx_no_cancel_multipkt)
     timeout_ms = devourer::bulk_out_timeout_ms(length, _bulk_out_mps,

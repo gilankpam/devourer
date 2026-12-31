@@ -474,8 +474,9 @@ void HalmacJaguar3MacInit::init_usb_cfg(uint8_t rx_agg_timeout) {
   _device.rtw_write16(kRxdmaAggPgTh,
                       static_cast<uint16_t>(0x03 | (rx_agg_timeout << 8))); /* size|timeout */
 
-  _logger->info("Jaguar3: init_usb_cfg (RXDMA_MODE=0x{:02x}, RX-agg EN) — RX DMA to bulk-IN",
-                v);
+  _logger->info("Jaguar3: init_usb_cfg (RXDMA_MODE=0x{:02x}, RX-agg EN, "
+                "hold time {} x 32 us) — RX DMA to bulk-IN",
+                v, (int)rx_agg_timeout);
 }
 
 void HalmacJaguar3MacInit::pcie_link_cfg() {

@@ -562,7 +562,8 @@ sudo -v && tests/teardown_gen_sanity.sh         # every plugged generation
 mid-stream (`SIG=INT` for the other signal), because a saturated async TX queue
 at exit is the condition that exposes teardown ordering — a gap-2000 run drains
 between frames and looks clean either way. It also covers the aggregation URB
-(`DEVOURER_TX_USB_AGG`) and, given a hub with per-port power switching
+(`DEVOURER_TX_USB_AGG`), queued data transfers on a Jaguar2/3 DUT
+(`gap0-inflight`, `DEVOURER_TX_DATA_INFLIGHT=2`; `TX_VID`/`TX_PID` select it) and, given a hub with per-port power switching
 (`WEDGE_HUB`/`WEDGE_PORT`, uhubctl `ppps`), a real VBUS cut mid-flood: the
 quiesce must still return, and a `tx.quiesce_timeout` event in the log says it
 never drained. `BUILD=<dir>` points at another tree, which is how a fix is

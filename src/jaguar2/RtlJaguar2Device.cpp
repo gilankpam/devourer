@@ -45,9 +45,9 @@ RtlJaguar2Device::RtlJaguar2Device(RtlAdapter device, Logger_t logger,
       _macinit{device, logger, variant}, _fw{device, logger, variant} {}
 
 RtlJaguar2Device::~RtlJaguar2Device() {
-  /* Inert on this generation (its send path is synchronous), but the invariant
-   * belongs to every device: nothing gets released while a transfer the
-   * transport still owns is outstanding. */
+  /* Backstop for a caller that skipped Stop(): tx.data_inflight > 1 leaves
+   * transfers pending, and nothing gets released while the transport still
+   * owns one. Idempotent after Stop(). */
   _device.quiesce_tx();
   /* Safety net: restore the chip if a CW tone is still armed. */
   StopCwTone();
@@ -2480,6 +2480,11 @@ void RtlJaguar2Device::Stop() {
     std::lock_guard<std::mutex> ccx(busy_window_mutex());
     busy_window_reset();
   }
+  /* tx.data_inflight > 1 leaves transfers pending after the last send: cancel
+   * and reap them here, while the caller's libusb context is alive (a caller
+   * may close libusb between Stop() and the destructor). Queued sends stay
+   * refused on this object afterwards, as on Jaguar1. */
+  _device.quiesce_tx();
   stop_pwrtrack();
   stop_dig();
   /* This Stop leaves the chip powered, so a station arm would outlive the

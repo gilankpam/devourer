@@ -556,9 +556,9 @@ RtlJaguar3Device::~RtlJaguar3Device() {
    * end() that failed leaves it open, and its destructor retries end(). */
   _xp.reset();
 #endif
-  /* Inert on this generation (its send path is synchronous), but the invariant
-   * belongs to every device: nothing gets released while a transfer the
-   * transport still owns is outstanding. */
+  /* Backstop for a caller that skipped Stop(): tx.data_inflight > 1 leaves
+   * transfers pending, and nothing gets released while the transport still
+   * owns one. Idempotent after Stop(). */
   _device.quiesce_tx();
   /* Safety net: restore the chip if a CW tone is still armed (before the coex
    * thread is joined — StopCwTone serializes on _reg_mu with it). */
@@ -926,6 +926,11 @@ void RtlJaguar3Device::Stop() {
    * de-init below; CrossPathEnd logs its own failures). */
   CrossPathEnd();
 #endif
+  /* tx.data_inflight > 1 leaves transfers pending after the last send: cancel
+   * and reap them here, while the caller's libusb context is alive (a caller
+   * may close libusb between Stop() and the destructor). Queued sends stay
+   * refused on this object afterwards, as on Jaguar1. */
+  _device.quiesce_tx();
   /* The armed window dies with the session. Nothing else forgets it:
    * with_ccx gates on _brought_up, which Stop() does not clear, so a window
    * armed before a Stop stays visible afterwards and the next retune's note

@@ -181,14 +181,11 @@ struct DeviceConfig {
      * transfer, counted from the first held frame, in units of about 32 us
      * (1..255; default 0x20, about 1 ms). The chip also hands over at the
      * size cap, which this does not change. A lower value shortens the wait
-     * and multiplies the transfers. Measured on one host (RK3566, two 8812EU
-     * on one USB 2.0 hub, about 1200 frames/s per card): at 1, a frame waits
-     * 0.12 ms in the chip instead of 0.66 ms (median) with the CPU kept at
-     * full clock, out of deep idle, and the reader at real-time priority; on
-     * the same host with its default governor the 99th percentile did not
-     * improve (1.7 against 1.9 ms) and the two cards' hand-over of one frame
-     * drifted further apart. 0 is not accepted (untested: whether the chip
-     * then holds frames until the size cap). */
+     * and multiplies the transfers, and whether that helps depends on the
+     * host: the measurements are in docs/performance-tuning.md "RX hold
+     * time". 0 is raised to 1, the shortest hold, not "off" (untested:
+     * whether the chip would then hold frames until the size cap); the
+     * bring-up log line prints the value in use. */
     std::optional<int> agg_timeout;
     /* env: DEVOURER_RX_MODE — USB RX-ring servicing strategy (RxMode above).
      * Default async = the current inline-consume-then-resubmit ring. The other
@@ -276,8 +273,11 @@ struct DeviceConfig {
      * cost is where the backlog sits: the chip TX queue then holds most of a
      * burst (57-60 % full where it held 22-31 %), so a frame submitted later
      * on the same queue waits behind it, and a caller that reads queue fill
-     * as a fault sign must expect the higher level. Jaguar2, Jaguar3 and
-     * Kestrel data sends only. Default 1.
+     * as a fault sign must expect the higher level. On the same link under
+     * heavy injected loss, 2 lost about 9 more base-layer video frames per
+     * 80 s than 1. Jaguar2 and Jaguar3 data sends only; Kestrel keeps the
+     * blocking send at any value (its transfers need a closing zero-length
+     * packet, which the queued path does not send). Default 1.
      * env: DEVOURER_TX_DATA_INFLIGHT=<n>. */
     unsigned data_inflight = 1;
     /* env: DEVOURER_TX_LEGACY_8812_DESC — 8814A: keep the legacy 8812-style

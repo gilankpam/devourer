@@ -628,8 +628,9 @@ open path (advisory per-adapter lock before reset).
 Owning libusb means owning the **teardown order**: destroy the `IRadio`
 first, then release the interface, close the handle, and only then
 `libusb_exit`. The device is what quiesces TX (`IRadio::Stop`, and the
-destructor as a backstop: Jaguar1's async bulk-OUT URBs must be cancelled and
-reaped while the context still exists), so tearing libusb down first is a
+destructor as a backstop: Jaguar1's async bulk-OUT URBs, and Jaguar2/3's
+under `tx.data_inflight`, must be cancelled and reaped while the context
+still exists), so tearing libusb down first is a
 crash, not a leak — and only under enough TX load to keep URBs outstanding at
 exit. `examples/common/DeviceSession.h` is the demos' RAII holder for exactly
 that order; the transport logs a diagnostic naming this if it is destroyed
@@ -774,8 +775,9 @@ bring-up safety. The one opt-in exception is
 longer than one USB packet then wait without a timeout (a cancelled
 multi-packet transfer can wedge the TXDMA); firmware download and every
 default stay bounded — the trade-off is at the declaration. A second opt-in
-sits beside it, `DeviceConfig::Tx::data_inflight`: above 1 those same data
-sends return once submitted and block only while that many are pending. It
+sits beside it, `DeviceConfig::Tx::data_inflight`: above 1 the Jaguar2/3 data
+sends (not Kestrel's) return once submitted and block only while that many
+are pending. It
 buys host time per frame on a slow USB host and moves the backlog into the
 chip's TX queue — both halves measured at the declaration.
 
