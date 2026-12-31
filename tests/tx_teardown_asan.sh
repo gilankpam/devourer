@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Does a max-duty TX session tear down cleanly when it is killed mid-flight?
 #
-# Jaguar1 is the only generation whose send path is asynchronous: send_packet
+# Jaguar1's send path is asynchronous (and Jaguar2/3's with
+# DEVOURER_TX_DATA_INFLIGHT above 1, the gap0-inflight cell): send_packet
 # submits a bulk-OUT URB and returns, so at a high frame rate there are always
 # transfers outstanding. Two things have to hold at exit, and neither is
 # observable at low duty (where the queue drains between frames — which is why
@@ -121,6 +122,10 @@ echo
 cell gap0        DEVOURER_TX_GAP_US=0
 # Multi-frame aggregation URB — a different buffer size and lifetime.
 cell gap0-agg    DEVOURER_TX_GAP_US=0 DEVOURER_TX_USB_AGG=3
+# Jaguar2/3 with tx.data_inflight: data transfers pending at the signal.
+# Run it on such a DUT (TX_VID=0x0bda TX_PID=0xa81a for the 8812EU); a
+# Jaguar1 DUT ignores the knob and repeats gap0.
+cell gap0-inflight DEVOURER_TX_GAP_US=0 DEVOURER_TX_DATA_INFLIGHT=2
 # The case that always exited cleanly: nothing outstanding at the signal.
 cell gap2000     DEVOURER_TX_GAP_US=2000
 

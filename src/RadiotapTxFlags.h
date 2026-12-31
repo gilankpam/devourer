@@ -8,6 +8,8 @@
 
 #include <cstdint>
 
+#include "TxMode.h"
+
 extern "C" {
 #include "ieee80211_radiotap.h"
 }
@@ -26,6 +28,26 @@ constexpr uint16_t kRadiotapTxFlagNoAgg = 0x0100;
 
 inline bool radiotap_tx_no_agg(uint16_t tx_flags) {
   return (tx_flags & kRadiotapTxFlagNoAgg) != 0;
+}
+
+/* Devourer-private TX_FLAGS field: the chip TX queue (TxMode::queue). Two
+ * bits beside NOAGG, unregistered like it; both clear = TxQueue::Auto, both
+ * set is read as Auto too. */
+constexpr uint16_t kRadiotapTxFlagQueueNormal = 0x0200;
+constexpr uint16_t kRadiotapTxFlagQueueHigh = 0x0400;
+constexpr uint16_t kRadiotapTxFlagQueueMask = 0x0600;
+
+constexpr uint16_t radiotap_tx_queue_bits(TxQueue q) {
+  return q == TxQueue::Normal ? kRadiotapTxFlagQueueNormal
+         : q == TxQueue::High ? kRadiotapTxFlagQueueHigh
+                              : 0;
+}
+
+constexpr TxQueue radiotap_tx_queue(uint16_t tx_flags) {
+  const uint16_t b = tx_flags & kRadiotapTxFlagQueueMask;
+  return b == kRadiotapTxFlagQueueNormal ? TxQueue::Normal
+         : b == kRadiotapTxFlagQueueHigh ? TxQueue::High
+                                         : TxQueue::Auto;
 }
 
 struct RadiotapMcsField {

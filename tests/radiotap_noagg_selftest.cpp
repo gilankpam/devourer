@@ -8,7 +8,11 @@
  *   - "/NOAGG" parses to no_agg, and no_agg sets exactly kRadiotapTxFlagNoAgg,
  *     leaving the length (the Jaguar3 HT/VHT length contract) and every other
  *     bit alone,
- *   - radiotap_tx_no_agg() reads the bit back, and NOACK stays independent.
+ *   - radiotap_tx_no_agg() reads the bit back, and NOACK stays independent,
+ *   - TxMode::queue rides the same field: Auto adds no bit, Normal and High
+ *     read back through the builder and through radiotap_peek_tx_flags (the
+ *     batch packer's reading), and neither disturbs NOAGG, NOACK or the
+ *     header length.
  */
 #include <cstdint>
 #include <cstdio>
@@ -16,6 +20,7 @@
 #include <vector>
 
 #include "RadiotapBuilder.h"
+#include "RadiotapPeek.h"
 #include "RadiotapTxFlags.h"
 #include "ieee80211_radiotap.h"
 
@@ -87,8 +92,38 @@ int main() {
                     "%s no_ack=%d: no_agg changes only that bit (same length)",
                     spec, no_ack);
       expect(what, only_noagg_differs(p, f));
+
+      std::snprintf(what, sizeof what, "%s no_ack=%d: default queue is Auto",
+                    spec, no_ack);
+      expect(what, plain.queue == devourer::TxQueue::Auto &&
+                       devourer::radiotap_tx_queue((uint16_t)fp) ==
+                           devourer::TxQueue::Auto);
+      for (const auto q : {devourer::TxQueue::Normal, devourer::TxQueue::High}) {
+        devourer::TxMode qm = flagged; /* with NOAGG, as a caller pairs them */
+        qm.queue = q;
+        const auto h = build_stream_radiotap(qm, no_ack);
+        const int fq = tx_flags(h);
+        std::snprintf(what, sizeof what, "%s no_ack=%d queue=%d: reads back",
+                      spec, no_ack, (int)q);
+        expect(what, fq >= 0 && devourer::radiotap_tx_queue((uint16_t)fq) == q);
+        std::snprintf(what, sizeof what,
+                      "%s no_ack=%d queue=%d: only the queue bits change",
+                      spec, no_ack, (int)q);
+        expect(what, h.size() == f.size() &&
+                         (fq ^ ff) == devourer::radiotap_tx_queue_bits(q));
+        /* The packer peeks a whole send_packet buffer: header + one byte. */
+        std::vector<uint8_t> pkt = h;
+        pkt.push_back(0x88);
+        std::snprintf(what, sizeof what, "%s no_ack=%d queue=%d: peek agrees",
+                      spec, no_ack, (int)q);
+        expect(what, devourer::radiotap_peek_tx_flags(pkt.data(), pkt.size()) ==
+                         (uint16_t)fq);
+      }
     }
   }
+  expect("both queue bits set reads as Auto",
+         devourer::radiotap_tx_queue(devourer::kRadiotapTxFlagQueueMask) ==
+             devourer::TxQueue::Auto);
   if (g_fail) {
     std::printf("%d check(s) failed\n", g_fail);
     return 1;

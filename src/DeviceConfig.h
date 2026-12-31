@@ -176,6 +176,17 @@ struct DeviceConfig {
      * fills past 16 KB anyway. Kestrel ignores this knob: the 8852C RXAGG
      * LEN_TH is ~20 KB and its ring must hold a full aggregate (32 KB). */
     std::optional<int> urb_bytes;
+    /* env: DEVOURER_RX_AGG_TIMEOUT — Jaguar3 over USB: how long the chip holds
+     * received frames before it hands them to the host as one bulk-IN
+     * transfer, counted from the first held frame, in units of about 32 us
+     * (1..255; default 0x20, about 1 ms). The chip also hands over at the
+     * size cap, which this does not change. A lower value shortens the wait
+     * and multiplies the transfers, and whether that helps depends on the
+     * host: the measurements are in docs/performance-tuning.md "RX hold
+     * time". 0 is raised to 1, the shortest hold, not "off" (untested:
+     * whether the chip would then hold frames until the size cap); the
+     * bring-up log line prints the value in use. */
+    std::optional<int> agg_timeout;
     /* env: DEVOURER_RX_MODE — USB RX-ring servicing strategy (RxMode above).
      * Default async = the current inline-consume-then-resubmit ring. The other
      * modes are A/B / fix vehicles for the burst-starvation study. */
@@ -246,6 +257,29 @@ struct DeviceConfig {
      * path, so both ignore it. Default off: every send uses its finite
      * timeout. See src/BulkOutTimeout.h. */
     bool no_cancel_multipkt = false;
+    /* USB: how many DATA transfers (ITransport::tx_sync_data) may be in
+     * flight at once. 1 = each send waits for its own transfer. Above 1 a
+     * send returns once its transfer is submitted and blocks only while this
+     * many are pending, so the host controller hands the chip the next
+     * transfer without waiting for the sender thread to be scheduled. Order
+     * is kept: one caller thread, one endpoint queue. A failed transfer is
+     * then counted in TxStats, not returned by the send that submitted it,
+     * and the transfers never time out (as no_cancel_multipkt: a cancelled
+     * queued transfer can wedge the TXDMA).
+     * Measured on one 8812EU behind a 2-core ARM USB2 host, 3 frames per
+     * transfer, MCS5/40: 1 = 120 us of host time per frame against 124 us of
+     * air, so a late sender leaves the air idle (6.9-7.2k frames/s offered a
+     * flood); 2 = 52-55 us and 7.97k frames/s at any thread priority. The
+     * cost is where the backlog sits: the chip TX queue then holds most of a
+     * burst (57-60 % full where it held 22-31 %), so a frame submitted later
+     * on the same queue waits behind it, and a caller that reads queue fill
+     * as a fault sign must expect the higher level. On the same link under
+     * heavy injected loss, 2 lost about 9 more base-layer video frames per
+     * 80 s than 1. Jaguar2 and Jaguar3 data sends only; Kestrel keeps the
+     * blocking send at any value (its transfers need a closing zero-length
+     * packet, which the queued path does not send). Default 1.
+     * env: DEVOURER_TX_DATA_INFLIGHT=<n>. */
+    unsigned data_inflight = 1;
     /* env: DEVOURER_TX_LEGACY_8812_DESC — 8814A: keep the legacy 8812-style
      * TX-descriptor bits instead of the 8814-native layout. */
     bool legacy_8812_desc = false;

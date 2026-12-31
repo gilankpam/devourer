@@ -38,7 +38,7 @@ std::vector<uint8_t> build_stream_radiotap(const TxMode& mode);
  * Jaguar1 always marks the descriptor BMC; Jaguar2/3, Kestrel and the
  * RTL8733B set BMC from addr1's group bit. mode.no_agg rides the same field
  * as a separate, devourer-private bit (RadiotapTxFlags.h), independent of
- * no_ack. */
+ * no_ack, and mode.queue as two more. */
 std::vector<uint8_t> build_stream_radiotap(const TxMode& mode, bool no_ack);
 
 /* Parse a TX-mode spec string into a TxMode. Single slash-separated string:

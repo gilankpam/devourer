@@ -19,6 +19,10 @@
 
 namespace devourer {
 
+/* Which chip TX queue a frame rides (TxMode::queue). Auto is the backend's
+ * own choice by frame type. */
+enum class TxQueue : uint8_t { Auto = 0, Normal = 1, High = 2 };
+
 struct TxMode {
   enum class Mode { Legacy, HT, VHT, HE };
   Mode mode = Mode::Legacy;
@@ -65,6 +69,15 @@ struct TxMode {
    * frames only, like the rate fields: a frame with its own rate radiotap
    * takes no_agg from its own TX_FLAGS. */
   bool no_agg = false;
+
+  /* The chip TX queue for this frame, over the backend's choice by frame
+   * type. Carried per frame in radiotap TX_FLAGS (kRadiotapTxFlagQueue*,
+   * RadiotapTxFlags.h) and read from the frame's own header only: a SetTxMode
+   * default does not carry it. Honoured by Jaguar3 on a part with a bulk-OUT
+   * endpoint per queue (jaguar3/TxQueueMap.h has the queues, their order and
+   * what was measured); ignored everywhere else. A frame with an explicit
+   * queue never joins an A-MPDU. Auto keeps the radiotap byte-identical. */
+  TxQueue queue = TxQueue::Auto;
 };
 
 /* The descriptor inputs send_packet writes, derived from a TxMode. `fixed_rate`

@@ -27,6 +27,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "TxMode.h" /* devourer::TxQueue */
+
 namespace jaguar3 {
 
 inline constexpr size_t kPerQueueMinEps = 3;
@@ -69,16 +71,30 @@ constexpr bool dot11_is_data(uint8_t fc0) { return ((fc0 >> 2) & 0x3) == 0x2; }
  *   2. data -> 0 (BE, LOW) when per_queue_routing(n_eps);
  *   3. SetAmpduMode's TID - DATA frames only, as the AmpduMode contract says
  *      (aggregation forms on a data queue; management keeps its queue);
- *   4. the DEVOURER_TX_QSEL debug override (debug_qsel >= 0), on EVERY frame
+ *   4. the frame's own queue (TxMode::queue), on any frame type, when
+ *      queue_routed(): High -> 0x12 (MGT, HIGH), Normal -> 6 (VO, NORMAL).
+ *      It is how a caller ranks its own traffic: the MAC serves HIGH before
+ *      NORMAL before LOW, so a data frame on HIGH passes the data waiting on
+ *      LOW, and a management frame on NORMAL leaves HIGH's 64 reserved pages
+ *      to the frames marked High. Below the endpoint threshold it is ignored,
+ *      so descriptor and endpoint still agree;
+ *   5. the DEVOURER_TX_QSEL debug override (debug_qsel >= 0), on EVERY frame
  *      - it is a raw register-level knob.
  * Both the peek and the build call this, so they cannot disagree. */
+constexpr bool queue_routed(devourer::TxQueue queue, size_t n_eps) {
+  return queue != devourer::TxQueue::Auto && per_queue_routing(n_eps);
+}
+
 constexpr uint8_t tx_qsel(bool is_data, size_t n_eps, bool ampdu_enabled,
-                          uint8_t ampdu_tid, int debug_qsel) {
+                          uint8_t ampdu_tid, int debug_qsel,
+                          devourer::TxQueue queue = devourer::TxQueue::Auto) {
   uint8_t q = 0x12;
   if (is_data && per_queue_routing(n_eps))
     q = 0x00;
   if (is_data && ampdu_enabled)
     q = ampdu_tid;
+  if (queue_routed(queue, n_eps))
+    q = queue == devourer::TxQueue::High ? 0x12 : 0x06;
   if (debug_qsel >= 0)
     q = static_cast<uint8_t>(debug_qsel);
   return static_cast<uint8_t>(q & 0x1f);

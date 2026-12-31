@@ -23,7 +23,8 @@ RtlAdapter::RtlAdapter(libusb_device_handle *dev_handle, Logger_t logger,
     : _transport{std::make_shared<devourer::UsbTransport>(
           dev_handle, logger, ctx, std::move(usb_lock), cfg.usb.rx_zerocopy,
           cfg.rx.rx_mode, cfg.rx.pool_spare, cfg.rx.ring_ms.value_or(0),
-          cfg.rx.pool_exhaust, cfg.usb.ctrl_batch, cfg.tx.no_cancel_multipkt)},
+          cfg.rx.pool_exhaust, cfg.usb.ctrl_batch, cfg.tx.no_cancel_multipkt,
+          cfg.tx.data_inflight)},
       _logger{std::move(logger)} {
   init_from_transport(cfg);
 }

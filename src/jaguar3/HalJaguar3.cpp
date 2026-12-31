@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "HalJaguar3.h"
 #include "RxFilter.h"
 #include "InitTimer.h"
@@ -157,8 +158,10 @@ void HalJaguar3::rtw_hal_init(SelectedChannel channel) {
    * would otherwise target page 0 instead of the real boundary. */
   _fw.set_rsvd_boundary(_macinit.rsvd_boundary());
   if (_device.is_usb())
-    _macinit.init_usb_cfg();       /* USB RX-DMA mode — RX delivery to bulk-IN;
-                                    * PCIe RX is the BD ring, no RX-DMA agg cfg */
+    /* USB RX-DMA mode — RX delivery to bulk-IN; PCIe RX is the BD ring, no
+     * RX-DMA agg cfg. */
+    _macinit.init_usb_cfg(static_cast<uint8_t>(
+        std::clamp(_cfg.rx.agg_timeout.value_or(0x20), 1, 255)));
   _macinit.enable_bb_rf(true);     /* set_hw_value(EN_BB_RF) */
   timer.stage("usb_cfg_bbrf");
   apply_bb_rf_agc_tables(&timer);  /* init_phy: BB + AGC + RF tables */

@@ -317,9 +317,11 @@ UsbTransport::UsbTransport(libusb_device_handle *dev_handle, Logger_t logger,
                            std::shared_ptr<devourer::UsbDeviceLock> usb_lock,
                            bool rx_zerocopy, RxMode rx_mode, int pool_spare,
                            int ring_ms, PoolExhaust pool_exhaust,
-                           bool ctrl_batch_enabled, bool tx_no_cancel_multipkt)
+                           bool ctrl_batch_enabled, bool tx_no_cancel_multipkt,
+                           unsigned tx_data_inflight)
     : _cfg_ctrl_batch{ctrl_batch_enabled},
-      _tx_no_cancel_multipkt{tx_no_cancel_multipkt}, _dev_handle{dev_handle},
+      _tx_no_cancel_multipkt{tx_no_cancel_multipkt},
+      _tx_data_inflight{tx_data_inflight}, _dev_handle{dev_handle},
       _ctx{ctx}, _logger{std::move(logger)},
       _rx_zerocopy{rx_zerocopy}, _rx_mode{rx_mode}, _pool_spare{pool_spare},
       _ring_ms{ring_ms}, _pool_exhaust{pool_exhaust},
@@ -1621,8 +1623,75 @@ int UsbTransport::tx_sync(uint8_t ep, uint8_t *packet, size_t length,
   return actual;
 }
 
+/* DeviceConfig::Tx::data_inflight > 1: submit and return, blocking only while
+ * the cap is reached. The transfer and its copy of the frame are freed in
+ * transfer_callback, on whichever thread pumps the context. No timeout: a
+ * queued transfer cancelled part-way wedges the endpoint (no_cancel_multipkt). */
+int UsbTransport::tx_data_queued(uint8_t ep, const uint8_t *packet,
+                                 size_t length) {
+  flush_writes();
+  while (_tx_inflight.load(std::memory_order_acquire) >=
+         static_cast<int>(_tx_data_inflight)) {
+    if (_tx_shutdown.load(std::memory_order_acquire))
+      return LIBUSB_ERROR_NO_DEVICE;
+    struct timeval tv {0, 2000};
+    const int rc = libusb_handle_events_timeout_completed(_ctx, &tv, nullptr);
+    if (rc != 0 && rc != LIBUSB_ERROR_INTERRUPTED)
+      return rc;
+  }
+  if (_tx_shutdown.load(std::memory_order_acquire))
+    return LIBUSB_ERROR_NO_DEVICE;
+  /* shortcut: one allocation and one copy of the frame per transfer (the
+   * caller reuses its buffer), reuse a fixed set if the sender's CPU matters. */
+  libusb_transfer *t = libusb_alloc_transfer(0);
+  auto *payload = static_cast<uint8_t *>(std::malloc(length));
+  if (!t || !payload) {
+    std::free(payload);
+    if (t)
+      libusb_free_transfer(t);
+    return LIBUSB_ERROR_NO_MEM;
+  }
+  std::memcpy(payload, packet, length);
+  libusb_fill_bulk_transfer(t, _dev_handle, ep, payload,
+                            static_cast<int>(length),
+                            &UsbTransport::transfer_callback, this,
+                            /*timeout=*/0);
+  _tx_submitted.fetch_add(1, std::memory_order_relaxed);
+  {
+    std::lock_guard<std::mutex> lk(_tx_mu);
+    _tx_live.push_back(t);
+  }
+  _tx_inflight.fetch_add(1, std::memory_order_relaxed);
+  const int rc = libusb_submit_transfer(t);
+  if (rc == LIBUSB_SUCCESS)
+    return static_cast<int>(length);
+  {
+    std::lock_guard<std::mutex> lk(_tx_mu);
+    auto it = std::find(_tx_live.begin(), _tx_live.end(), t);
+    if (it != _tx_live.end())
+      _tx_live.erase(it);
+  }
+  _tx_inflight.fetch_sub(1, std::memory_order_relaxed);
+  _tx_failed.fetch_add(1, std::memory_order_relaxed);
+  _tx_last_rc.store(rc, std::memory_order_relaxed);
+  _tx_last_timeout.store(rc == LIBUSB_ERROR_TIMEOUT, std::memory_order_relaxed);
+  _logger->error("Failed to queue data transfer on EP {}, error code: {}",
+                 (int)ep, rc);
+  devourer::Ev(_logger->events(), "tx.fail")
+      .f("rc", rc)
+      .f("timeout", rc == LIBUSB_ERROR_TIMEOUT);
+  std::free(payload);
+  libusb_free_transfer(t);
+  return rc;
+}
+
 int UsbTransport::tx_sync_data(uint8_t ep, uint8_t *packet, size_t length,
                                int timeout_ms) {
+  /* Not in zero-length-packet mode (Kestrel): the blocking send ends an
+   * exact-multiple transfer with its own packet under a per-endpoint lock,
+   * and the queued path does neither. */
+  if (_tx_data_inflight > 1 && !_tx_sync_zlp.load(std::memory_order_relaxed))
+    return tx_data_queued(ep, packet, length);
   if (_tx_no_cancel_multipkt)
     timeout_ms = devourer::bulk_out_timeout_ms(length, _bulk_out_mps,
                                                timeout_ms);

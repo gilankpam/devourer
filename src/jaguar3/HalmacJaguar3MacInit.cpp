@@ -436,7 +436,7 @@ void HalmacJaguar3MacInit::pre_init_system_cfg() {
 /* init_usb_cfg_88xx: USB RX-DMA mode/burst + TX drop-data. REG_RXDMA_MODE
  * governs how the chip DMAs RX into the bulk-IN endpoint — without it the host's
  * bulk-IN reads time out (no frames delivered). */
-void HalmacJaguar3MacInit::init_usb_cfg() {
+void HalmacJaguar3MacInit::init_usb_cfg(uint8_t rx_agg_timeout) {
   uint8_t v = static_cast<uint8_t>((1u << 1) | (0x3u << 2)); /* DMA_MODE|BURST_CNT */
   if (_device.rtw_read8(REG_SYS_CFG2 + 3) == 0x20)
     v |= (0x0u << 4); /* USB3 burst */
@@ -472,10 +472,11 @@ void HalmacJaguar3MacInit::init_usb_cfg() {
   _device.rtw_write8(kTxdmaPqMap, agg_enable);
   _device.rtw_write8(kRxdmaAggPgTh + 3, dma_usb_agg);
   _device.rtw_write16(kRxdmaAggPgTh,
-                      static_cast<uint16_t>(0x03 | (0x20 << 8))); /* size|timeout */
+                      static_cast<uint16_t>(0x03 | (rx_agg_timeout << 8))); /* size|timeout */
 
-  _logger->info("Jaguar3: init_usb_cfg (RXDMA_MODE=0x{:02x}, RX-agg EN) — RX DMA to bulk-IN",
-                v);
+  _logger->info("Jaguar3: init_usb_cfg (RXDMA_MODE=0x{:02x}, RX-agg EN, "
+                "hold time {} x 32 us) — RX DMA to bulk-IN",
+                v, (int)rx_agg_timeout);
 }
 
 void HalmacJaguar3MacInit::pcie_link_cfg() {

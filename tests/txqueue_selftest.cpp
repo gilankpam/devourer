@@ -5,7 +5,9 @@
  *     including the rule that fewer than 3 endpoints keeps every frame on
  *     endpoint 0 (the 3-bulk queue map has no LOW/NORMAL endpoint there),
  *     and jaguar3::tx_qsel / dot11_is_data: SetAmpduMode's TID applies to
- *     data frames only, DEVOURER_TX_QSEL to every frame;
+ *     data frames only, a frame's own queue (TxMode::queue) to any frame
+ *     type once there is an endpoint per queue, DEVOURER_TX_QSEL to every
+ *     frame;
  *   - devourer::pktbuf_read_fits (src/PktBufWindow.h): the dword alignment
  *     and the last-byte window bound of IRtlRadio::ReadPacketBuffer.
  * The Jaguar3 cases self-gate on DEVOURER_HAVE_JAGUAR3 (the define the
@@ -14,6 +16,7 @@
  * Prints the failing case and exits nonzero. */
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 
 #include "PktBufWindow.h"
 #if defined(DEVOURER_HAVE_JAGUAR3)
@@ -101,6 +104,50 @@ static void test_tx_qsel() {
         "ampdu VO data not NORMAL");
 }
 
+static void test_frame_queue() {
+  using devourer::TxQueue;
+  using jaguar3::bulkout_id_for_qsel;
+  using jaguar3::queue_routed;
+  using jaguar3::tx_qsel;
+  for (unsigned eps = 0; eps <= 4; ++eps) {
+    const bool routed = eps >= 3;
+    CHECK(!queue_routed(TxQueue::Auto, eps), "Auto routed eps=%u", eps);
+    CHECK(queue_routed(TxQueue::High, eps) == routed, "High eps=%u", eps);
+    CHECK(queue_routed(TxQueue::Normal, eps) == routed, "Normal eps=%u", eps);
+    for (const bool data : {false, true})
+      for (const bool ampdu : {false, true}) {
+        const uint8_t plain = tx_qsel(data, eps, ampdu, 5, -1);
+        const uint8_t hi = tx_qsel(data, eps, ampdu, 5, -1, TxQueue::High);
+        const uint8_t no = tx_qsel(data, eps, ampdu, 5, -1, TxQueue::Normal);
+        /* Auto is the five-argument answer. */
+        CHECK(tx_qsel(data, eps, ampdu, 5, -1, TxQueue::Auto) == plain,
+              "Auto differs eps=%u data=%d ampdu=%d", eps, data, ampdu);
+        if (!routed) {
+          /* No endpoint per queue: the request is ignored, so the descriptor
+           * and endpoint relation is the one the frame had without it. */
+          CHECK(hi == plain && no == plain,
+                "queue honoured below 3 eps (eps=%u data=%d ampdu=%d)", eps,
+                data, ampdu);
+          continue;
+        }
+        /* Any frame type, over the A-MPDU TID: High -> endpoint 0, Normal ->
+         * endpoint 1, and the data default stays on LOW (2). */
+        CHECK(hi == 0x12 && bulkout_id_for_qsel(hi, eps) == 0,
+              "High eps=%u data=%d ampdu=%d: qsel 0x%02x", eps, data, ampdu,
+              unsigned(hi));
+        CHECK(no == 0x06 && bulkout_id_for_qsel(no, eps) == 1,
+              "Normal eps=%u data=%d ampdu=%d: qsel 0x%02x", eps, data, ampdu,
+              unsigned(no));
+      }
+    CHECK(bulkout_id_for_qsel(tx_qsel(true, eps, false, 5, -1), eps) ==
+              (routed ? 2 : 0),
+          "plain data endpoint eps=%u", eps);
+    /* DEVOURER_TX_QSEL still wins. */
+    CHECK(tx_qsel(true, eps, false, 5, 0x11, TxQueue::Normal) == 0x11,
+          "debug under a frame queue eps=%u", eps);
+  }
+}
+
 #endif /* DEVOURER_HAVE_JAGUAR3 */
 
 static void test_pktbuf_window() {
@@ -138,6 +185,7 @@ int main() {
 #if defined(DEVOURER_HAVE_JAGUAR3)
   test_queue_map();
   test_tx_qsel();
+  test_frame_queue();
 #endif
   test_pktbuf_window();
   if (g_fail) {
