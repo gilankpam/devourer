@@ -2800,9 +2800,11 @@ uint8_t RtlJaguar3Device::peek_tx_qsel(const uint8_t *packet, size_t length,
     if (rl != 0 && static_cast<size_t>(rl) < length)
       is_data = jaguar3::dot11_is_data(packet[rl]);
   }
-  return jaguar3::tx_qsel(is_data, _device.bulk_out_ep_count(), am.enabled,
-                          am.tid,
-                          _cfg.debug.tx_qsel ? int(*_cfg.debug.tx_qsel) : -1);
+  return jaguar3::tx_qsel(
+      is_data, _device.bulk_out_ep_count(), am.enabled, am.tid,
+      _cfg.debug.tx_qsel ? int(*_cfg.debug.tx_qsel) : -1,
+      devourer::radiotap_tx_queue(
+          devourer::radiotap_peek_tx_flags(packet, length)));
 }
 
 bool RtlJaguar3Device::send_packet(const uint8_t *packet, size_t length) {
@@ -3069,6 +3071,8 @@ size_t RtlJaguar3Device::build_tx_block(const uint8_t *packet, size_t length,
   int radiotap_pkt_pwr_db = INT_MIN;
   /* Radiotap TX_FLAGS devourer-private no-aggregation bit (TxMode::no_agg). */
   bool no_agg = false;
+  /* And the frame's own queue from the same field (TxMode::queue). */
+  devourer::TxQueue queue = devourer::TxQueue::Auto;
 
   auto *rtap_hdr = reinterpret_cast<struct ieee80211_radiotap_header *>(
       const_cast<uint8_t *>(packet));
@@ -3093,6 +3097,7 @@ size_t RtlJaguar3Device::build_tx_block(const uint8_t *packet, size_t length,
       break;
     case IEEE80211_RADIOTAP_TX_FLAGS:
       no_agg = devourer::radiotap_tx_no_agg(get_unaligned_le16(it.this_arg));
+      queue = devourer::radiotap_tx_queue(get_unaligned_le16(it.this_arg));
       break;
     case IEEE80211_RADIOTAP_DBM_TX_POWER:
       /* Signed dB delta for THIS frame, resolved to a power-offset bank
@@ -3276,14 +3281,19 @@ size_t RtlJaguar3Device::build_tx_block(const uint8_t *packet, size_t length,
    * DEVOURER_TX_QSEL debug override, with the endpoint-count rule - is one
    * pure function, jaguar3::tx_qsel() (TxQueueMap.h), which peek_tx_qsel
    * calls with the same inputs, so the two cannot drift. Written here,
-   * before the unconditional checksum below. */
+   * before the unconditional checksum below. A frame with its own queue
+   * (TxMode::queue) leaves the A-MPDU session: it is on another queue than
+   * the aggregate it would have joined. */
   const bool is_data = frame_len >= 1 && jaguar3::dot11_is_data(dot11[0]);
-  const bool ampdu_data = am.enabled && is_data;
+  const bool ampdu_data =
+      am.enabled && is_data &&
+      !jaguar3::queue_routed(queue, _device.bulk_out_ep_count());
   SET_TX_DESC_QSEL_8822C(
       out, jaguar3::tx_qsel(is_data, _device.bulk_out_ep_count(), am.enabled,
                             am.tid,
                             _cfg.debug.tx_qsel ? int(*_cfg.debug.tx_qsel)
-                                               : -1));
+                                               : -1,
+                            queue));
   if (_cfg.tx.report) {
     /* DEVOURER_TX_REPORT: SPE_RPT asks the fw for a CCX TX report; the
      * report echoes SW_DEFINE's low byte, so stamp a rotating tag for

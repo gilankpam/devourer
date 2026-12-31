@@ -141,6 +141,38 @@ narrowband dividers, RF18 encoding), strategy interfaces `Jaguar3Calibration`
   aggregated path (`DEVOURER_TX_BATCH=4` + `DEVOURER_TX_USB_AGG=4`) and
   A-MPDU over QoS data ran with 0 failed. Unmeasured: 1-, 2- and 4-endpoint
   parts.
+- **A frame can name its queue** (`TxMode::queue`, two private radiotap
+  TX_FLAGS bits; the order and the endpoint rule are `TxQueueMap.h`'s). The
+  MAC serves HIGH, then NORMAL, then LOW, so it is how a caller ranks its own
+  traffic. Measured 2026-12-31 on one 8812EU behind a USB2 host (HIGH 0x05,
+  NORMAL 0x06, LOW 0x08) sending A-MPDU video on LOW at MCS5/40, with a
+  counting build of the same QSEL logic: data frames marked High left on 0x05
+  only (frames plus descriptors account for the endpoint's bytes to 0.1 %),
+  and HQ held pages right after 2,127 of 2,146 such transfers against 30 of
+  3,325 after other transfers; management frames marked Normal left on 0x06
+  with QSEL 6 and the peer kept decoding them. HIGH's own 64 pages are fewer
+  than six 1.4 kB frames: a longer burst takes PUB pages (fewest free HQ
+  pages 0). It bought a video link nothing measurable and cost it uplink
+  reception: under injected loss, against the same build with the re-sends
+  on LOW and management on HIGH, median re-send completion was 16.8 / 15.1 /
+  8.2 ms against 17.2 / 13.3 / 14.8, frames lost 29 / 27 / 32 against 26 /
+  25 / 30, and the sender heard 94-96 % of the peer's randomly timed requests
+  against 99 % (three 80 s runs an arm; the same 4-5 point drop in a second
+  batch). The cause is how each queue takes the air, read from the peer's
+  per-packet TSF: consecutive 1.4 kB frames on LOW or NORMAL (not aggregated)
+  start a fixed 168 us apart, frame plus SIFS inside one TXOP, while on HIGH
+  they start 169-220 us apart, a fresh 0-6 slot backoff before every frame.
+  A peer waiting to transmit starts in one of those idle slots and the next
+  HIGH frame lands on it: 4 of 6 missed requests had a frame of the sender's
+  missing across them, against 3 % of the heard ones. With the same frames
+  on NORMAL the sender missed 0.9-1.6 % of requests, on LOW in the aggregate
+  0-0.8 %, on HIGH 2.9-5.4 %. So HIGH suits a lone frame, NORMAL a burst.
+  Against the aggregate on LOW, the NORMAL burst had fewer re-sent frames
+  arrive too late in four runs of four (101 / 53 / 54 / 55 against 115 /
+  153 / 96 / 105) and a shorter slow tail (p90 28.3-28.9 ms against
+  29.6-36.1), with the median unchanged and those extra missed requests as
+  its cost.
+  Unmeasured: the 8812CU, the 1/2/4-endpoint shapes, PCIe.
 - **AC lifetime and BE fast retry** (`DeviceConfig::Tx::ac_lifetime_us`,
   `be_fast_retry`, `src/AcTxQueue.h`) are applied in `InitWrite` on both
   parts. DATA already rides BE here with three bulk-OUT endpoints

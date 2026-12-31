@@ -298,7 +298,8 @@ std::vector<uint8_t> build_stream_radiotap(const TxMode& cfg) {
 
 std::vector<uint8_t> build_stream_radiotap(const TxMode& cfg, bool no_ack) {
   const uint16_t tx_flags = static_cast<uint16_t>(
-      (no_ack ? kTxFlagsNoAck : 0) | (cfg.no_agg ? kRadiotapTxFlagNoAgg : 0));
+      (no_ack ? kTxFlagsNoAck : 0) | (cfg.no_agg ? kRadiotapTxFlagNoAgg : 0) |
+      radiotap_tx_queue_bits(cfg.queue));
   switch (cfg.mode) {
     case TxMode::Mode::HT:  return build_ht(cfg, tx_flags);
     case TxMode::Mode::VHT: return build_vht(cfg, tx_flags);
