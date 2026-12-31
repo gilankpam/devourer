@@ -209,6 +209,14 @@ Jaguar3 uses it:
 - Measured: 1.30 → 0.65 s warm, 2.04 → ~0.7 s cold on one drone-side
   8812EU (ssc338q host). The transfer-count reduction is deterministic; the
   wall-clock figure is one unit, one host.
+- It breaks an 8812EU on a Rockchip RV1103 host (dwc3 xHCI, kernel 5.10):
+  5 of 6 batched bring-ups ended with a failed EP0 read in the efuse
+  power-cut or the MAC power-on step and a chip that enumerates at full
+  speed only until its 5 V is cut, the sixth with firmware that loaded and
+  never reported ready; 6 of 6 were clean with
+  `DeviceConfig::usb.ctrl_batch = false`, which keeps this batch
+  synchronous too. One unit, one board; the mechanism is not identified,
+  and an 8812CU on the same board was not retested.
 
 The RF radio-table load is write-only: bits [31:20] of the direct window
 (`0x3c00`/`0x4c00 + addr*4`) are not storage, so the vendor's `MASK20BITS`

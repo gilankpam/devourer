@@ -716,8 +716,10 @@ struct DeviceConfig {
      * Used by the Jaguar3 channel-scout energy read and the cached FastRetune
      * hop. Default on; =0 falls the transport back to the synchronous
      * default (the A/B knob, and the escape hatch on a host whose event pump
-     * misbehaves). The benefit is host-dependent — see
-     * tests/scout_read_bench.cpp before quoting one. */
+     * misbehaves). =0 also keeps the bring-up's pipelined register writes
+     * (ITransport::write_batch_begin) synchronous: a host that cannot take
+     * EP0 transfers back to back cannot take either. The benefit is
+     * host-dependent — see tests/scout_read_bench.cpp before quoting one. */
     bool ctrl_batch = true;
   } usb;
 

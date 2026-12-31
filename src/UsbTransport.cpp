@@ -456,6 +456,10 @@ void UsbTransport::write_batch_begin() {
    * a suspect event loop; stay synchronous rather than pipeline into it. */
   if (_aw_abandoned)
     return;
+  /* DeviceConfig::Usb::ctrl_batch off: the host is one that back-to-back
+   * EP0 transfers break, and the bring-up batch is thousands of them. */
+  if (!_cfg_ctrl_batch)
+    return;
   if (!ensure_async_slots())
     return;
   _batch = true;
