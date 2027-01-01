@@ -245,6 +245,8 @@ devourer::DeviceConfig devourer_config_from_env() {
   cfg.tuning.skip_coex = env_flag("DEVOURER_SKIP_COEX");
   if (const char *e = env_str("DEVOURER_J3_RUNTIME"))
     cfg.tuning.j3_runtime_thread = std::strcmp(e, "0") != 0;
+  if (const char *e = env_str("DEVOURER_J3_RUNTIME_NICE"))
+    cfg.tuning.j3_runtime_nice = std::atoi(e);
   cfg.tuning.skip_dig = env_flag("DEVOURER_SKIP_DIG");
   /* Default-on knob: unset = tracking on; only "0" disables it. */
   if (const char *e = env_str("DEVOURER_THERMAL_TRACK"))

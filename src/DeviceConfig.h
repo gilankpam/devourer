@@ -481,6 +481,12 @@ struct DeviceConfig {
      * and FW heartbeats stop (src/jaguar3/CLAUDE.md: sustained 5 GHz TX
      * needs them). */
     bool j3_runtime_thread = true;
+    /* env: DEVOURER_J3_RUNTIME_NICE — niceness of that runtime thread, 0
+     * (default) = unchanged, up to 19. Its ~2 s tick is tens of register
+     * transfers back to back; on a one-core host that holds a concurrent
+     * sender back for the tick's length. Niced, the tick takes longer and so
+     * holds the register lock longer. Linux only. */
+    int j3_runtime_nice = 0;
     /* env: DEVOURER_SKIP_DIG — J2: StartRxLoop starts no DIG thread; J3: the
      * phydm watchdog (runtime thread and StartRxLoop worker) skips its DIG
      * step.

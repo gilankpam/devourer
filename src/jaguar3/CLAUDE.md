@@ -27,6 +27,13 @@ narrowband dividers, RF18 encoding), strategy interfaces `Jaguar3Calibration`
   BD ring is the one RX path and only `StartRxLoop` drains it — so a
   TX-only PCIe session sees no `tx.report` (run `DEVOURER_TX_WITH_RX=thread`
   for those, as on J1/J2).
+  On a one-core host the tick itself is a load: measured on a Rockchip
+  RV1103 (one Cortex-A7, register transfers one at a time) it ran 25-45 ms
+  every 2 s, about 12 ms in `coex_run_5g` and 15 ms in the phydm tick, and a
+  video sender on the same core delivered its frames ~10 ms late on that
+  beat. `tuning.j3_runtime_nice = 19` removed the beat (late frames 0.4 ->
+  0.13 a second, none on the 2 s phase) with the tick still completing every
+  period. One board, one 8812EU; a two-core host showed no such beat.
 - **PCIe (RTL8822CE)**: the 8822C's PCIe ring register map and BD geometry
   are the 8821C's, so `PcieDma88xx` carries it unchanged and the port is
   HAL gates keyed on `is_usb()` (rtw88 v6.12 `rtw8822c.c`/`pci.c` are the
