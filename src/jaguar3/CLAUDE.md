@@ -27,6 +27,13 @@ narrowband dividers, RF18 encoding), strategy interfaces `Jaguar3Calibration`
   BD ring is the one RX path and only `StartRxLoop` drains it — so a
   TX-only PCIe session sees no `tx.report` (run `DEVOURER_TX_WITH_RX=thread`
   for those, as on J1/J2).
+  On a one-core host the tick itself is a load: measured on a Rockchip
+  RV1103 (one Cortex-A7, register transfers one at a time) it ran 25-45 ms
+  every 2 s, about 12 ms in `coex_run_5g` and 15 ms in the phydm tick, and a
+  video sender on the same core delivered its frames ~10 ms late on that
+  beat. `tuning.j3_runtime_nice = 19` removed the beat (late frames 0.4 ->
+  0.13 a second, none on the 2 s phase) with the tick still completing every
+  period. One board, one 8812EU; a two-core host showed no such beat.
 - **PCIe (RTL8822CE)**: the 8822C's PCIe ring register map and BD geometry
   are the 8821C's, so `PcieDma88xx` carries it unchanged and the port is
   HAL gates keyed on `is_usb()` (rtw88 v6.12 `rtw8822c.c`/`pci.c` are the
@@ -209,6 +216,14 @@ Jaguar3 uses it:
 - Measured: 1.30 → 0.65 s warm, 2.04 → ~0.7 s cold on one drone-side
   8812EU (ssc338q host). The transfer-count reduction is deterministic; the
   wall-clock figure is one unit, one host.
+- It breaks an 8812EU on a Rockchip RV1103 host (dwc3 xHCI, kernel 5.10):
+  5 of 6 batched bring-ups ended with a failed EP0 read in the efuse
+  power-cut or the MAC power-on step and a chip that enumerates at full
+  speed only until its 5 V is cut, the sixth with firmware that loaded and
+  never reported ready; 6 of 6 were clean with
+  `DeviceConfig::usb.ctrl_batch = false`, which keeps this batch
+  synchronous too. One unit, one board; the mechanism is not identified,
+  and an 8812CU on the same board was not retested.
 
 The RF radio-table load is write-only: bits [31:20] of the direct window
 (`0x3c00`/`0x4c00 + addr*4`) are not storage, so the vendor's `MASK20BITS`

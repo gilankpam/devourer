@@ -1,3 +1,8 @@
+#if defined(__linux__)
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #include "RxFilter.h"
 #include "RtlJaguar3Device.h"
 #include "TxQueueMap.h"
@@ -577,6 +582,11 @@ RtlJaguar3Device::~RtlJaguar3Device() {
 }
 
 void RtlJaguar3Device::coex_runtime_loop() {
+#if defined(__linux__)
+  if (_cfg.tuning.j3_runtime_nice)
+    setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)),
+                _cfg.tuning.j3_runtime_nice);
+#endif
   std::vector<uint8_t> buf(16 * 1024);
   uint64_t tick = 0, c2h = 0, rx = 0;
   uint64_t fail_streak = 0;

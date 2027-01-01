@@ -481,6 +481,12 @@ struct DeviceConfig {
      * and FW heartbeats stop (src/jaguar3/CLAUDE.md: sustained 5 GHz TX
      * needs them). */
     bool j3_runtime_thread = true;
+    /* env: DEVOURER_J3_RUNTIME_NICE — niceness of that runtime thread, 0
+     * (default) = unchanged, up to 19. Its ~2 s tick is tens of register
+     * transfers back to back; on a one-core host that holds a concurrent
+     * sender back for the tick's length. Niced, the tick takes longer and so
+     * holds the register lock longer. Linux only. */
+    int j3_runtime_nice = 0;
     /* env: DEVOURER_SKIP_DIG — J2: StartRxLoop starts no DIG thread; J3: the
      * phydm watchdog (runtime thread and StartRxLoop worker) skips its DIG
      * step.
@@ -716,8 +722,10 @@ struct DeviceConfig {
      * Used by the Jaguar3 channel-scout energy read and the cached FastRetune
      * hop. Default on; =0 falls the transport back to the synchronous
      * default (the A/B knob, and the escape hatch on a host whose event pump
-     * misbehaves). The benefit is host-dependent — see
-     * tests/scout_read_bench.cpp before quoting one. */
+     * misbehaves). =0 also keeps the bring-up's pipelined register writes
+     * (ITransport::write_batch_begin) synchronous: a host that cannot take
+     * EP0 transfers back to back cannot take either. The benefit is
+     * host-dependent — see tests/scout_read_bench.cpp before quoting one. */
     bool ctrl_batch = true;
   } usb;
 
